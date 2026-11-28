@@ -589,16 +589,16 @@ theorem core_size_at_most_54 (G C : SimpleGraph (Fin 61)) (sub : C ≤ G)
 /-- Seven outsiders must each reach every full internal neighborhood.
 Counting the two-edge paths by their middle vertex forces both a
 lower bound on deficient vertices and a lower bound on degree eleven. -/
-theorem support_degree_parity (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+theorem support_outsider_contacts (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
     (bad : 61 ≤ cliqueTransversalNumber G + 12)
     (S : Finset (Fin 61)) (size : S.card = 54)
     (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7) :
     let count := fun k => (S.filter (fun w => (S.filter (G.Adj w)).card = k)).card
     (∀ w ∈ S, 10 ≤ (S.filter (G.Adj w)).card) ∧
-    18 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
-    10 ≤ count 11 ∧ Even (count 11) ∧
-    (count 12 = 36 → (count 10 = 6 ∧ count 11 = 12) ∨ (count 10 = 8 ∧ count 11 = 10)) := by
+    20 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
+    10 ≤ count 11 ∧ Even (count 11) ∧ count 12 ≤ 34 ∧
+    (count 12 = 34 → count 10 = 8 ∧ count 11 = 12) := by
   classical
   let d := fun w => (S.filter (G.Adj w)).card
   let O := Sᶜ
@@ -803,14 +803,68 @@ theorem support_degree_parity (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
       simp [L,hw]
       omega
     · simp [L,hw]
-  change (∀ w ∈ S, 10 ≤ d w) ∧ 18 ≤ D.card ∧ 10 ≤ E.card ∧ Even E.card ∧
-    (F.card = 36 → _)
-  refine ⟨ten,by omega,by omega,parity,?_⟩
+  have crossUpper : (∑ y ∈ S, (O.filter (G.Adj y)).card) ≤ 2*L.card + E.card := by
+    let weight := fun y => (if d y ≤ 10 then 2 else 0) + (if d y = 11 then 1 else 0)
+    have bound := sum_mono S (fun y => (O.filter (G.Adj y)).card) weight (by
+      intro y hy
+      have row := partition y
+      change d y + _ = _ at row
+      have g := deg y
+      have lo := ten y hy
+      dsimp [weight]
+      split_ifs <;> omega)
+    apply bound.trans
+    dsimp only [weight]
+    rw [sum_add_distrib,← sum_filter,← sum_filter]
+    simp [L,E,Nat.mul_comm]
+  have crossing (many : 34 ≤ F.card) : 28 ≤ 2*L.card + E.card := by
+    have four (z) (hz : z ∈ O) : 4 ≤ (S.filter (G.Adj z)).card := by
+      let A := S.filter (G.Adj z)
+      have low (y) (hy : y ∈ A) : d y ≤ 11 := by
+        have edge := (mem_filter.mp hy).2
+        have pos := card_pos.mpr (show (O.filter (G.Adj y)).Nonempty from
+          ⟨z,mem_filter.mpr ⟨hz,edge.symm⟩⟩)
+        have row := partition y
+        change d y + _ = _ at row
+        have g := deg y
+        omega
+      have upper := sum_mono A d (fun _ => 11) low
+      have cover := (card_le_card (hits z hz)).trans (card_biUnion_le (s := A)
+        (t := fun y => S.filter (G.Adj y)))
+      change F.card ≤ ∑ y ∈ A, d y at cover
+      simp only [sum_const,smul_eq_mul] at upper
+      change 4 ≤ A.card
+      omega
+    have lower := sum_mono O (fun _ => 4) _ four
+    simp only [sum_const,smul_eq_mul,oc] at lower
+    rw [cross_count] at lower
+    exact lower.trans crossUpper
+  have fullBound : F.card ≤ 34 := by
+    by_contra! big
+    have h := crossing (by omega)
+    omega
+  change (∀ w ∈ S, 10 ≤ d w) ∧ 20 ≤ D.card ∧ 10 ≤ E.card ∧ Even E.card ∧
+    F.card ≤ 34 ∧ (F.card = 34 → _)
+  refine ⟨ten,by omega,by omega,parity,fullBound,?_⟩
   intro full
-  change ((S.filter (fun w => d w = 10)).card = 6 ∧ E.card = 12) ∨
-    ((S.filter (fun w => d w = 10)).card = 8 ∧ E.card = 10)
+  change (S.filter (fun w => d w = 10)).card = 8 ∧ E.card = 12
   rw [tens]
+  have h := crossing (by omega)
   omega
+
+theorem support_degree_parity (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (bad : 61 ≤ cliqueTransversalNumber G + 12)
+    (S : Finset (Fin 61)) (size : S.card = 54)
+    (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7) :
+    let count := fun k => (S.filter (fun w => (S.filter (G.Adj w)).card = k)).card
+    (∀ w ∈ S, 10 ≤ (S.filter (G.Adj w)).card) ∧
+    18 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
+    10 ≤ count 11 ∧ Even (count 11) ∧
+    (count 12 = 36 → (count 10 = 6 ∧ count 11 = 12) ∨ (count 10 = 8 ∧ count 11 = 10)) := by
+  obtain ⟨lo,hd,he,ev,full,_⟩ := support_outsider_contacts G h4 deg bad S size cap
+  dsimp only at he ev full ⊢
+  exact ⟨lo,by omega,he,ev,fun h => by omega⟩
 
 theorem support_degree_distribution (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
