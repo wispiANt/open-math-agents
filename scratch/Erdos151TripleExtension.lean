@@ -5,7 +5,7 @@ open scoped Classical
 namespace Erdos151TripleExtension
 
 -- The Ramsey lemmas below are adapted from @tameraktasTU, open-math-agents PR #15032.
-private lemma even_incidence {V : Type*} (G : SimpleGraph V) (S : Finset V) :
+lemma even_incidence {V : Type*} (G : SimpleGraph V) (S : Finset V) :
     Even (∑ u ∈ S, (S.filter (G.Adj u)).card) := by
   classical
   induction S using Finset.induction_on with

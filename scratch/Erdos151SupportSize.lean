@@ -589,14 +589,16 @@ theorem core_size_at_most_54 (G C : SimpleGraph (Fin 61)) (sub : C ≤ G)
 /-- Seven outsiders must each reach every full internal neighborhood.
 Counting the two-edge paths by their middle vertex forces both a
 lower bound on deficient vertices and a lower bound on degree eleven. -/
-theorem support_degree_distribution (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+theorem support_degree_parity (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
     (bad : 61 ≤ cliqueTransversalNumber G + 12)
     (S : Finset (Fin 61)) (size : S.card = 54)
     (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7) :
+    let count := fun k => (S.filter (fun w => (S.filter (G.Adj w)).card = k)).card
     (∀ w ∈ S, 10 ≤ (S.filter (G.Adj w)).card) ∧
-    17 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
-    9 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card = 11)).card := by
+    18 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
+    10 ≤ count 11 ∧ Even (count 11) ∧
+    (count 12 = 36 → (count 10 = 6 ∧ count 11 = 12) ∨ (count 10 = 8 ∧ count 11 = 10)) := by
   classical
   let d := fun w => (S.filter (G.Adj w)).card
   let O := Sᶜ
@@ -780,8 +782,47 @@ theorem support_degree_distribution (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFre
     intro n lo hi
     have h : n = 10 := by omega
     rw [h])
-  change (∀ w ∈ S, 10 ≤ d w) ∧ 17 ≤ D.card ∧ 9 ≤ E.card
-  exact ⟨ten,by omega,by omega⟩
+  have internalSum : (∑ u ∈ S, d u) = 10*L.card + 11*E.card + 12*F.card := by
+    have expand (u) (hu : u ∈ S) : d u = (if d u ≤ 10 then 10 else 0) +
+        (if d u = 11 then 11 else 0) + (if d u = 12 then 12 else 0) := by
+      have lo := ten u hu
+      have hi := ub u
+      split_ifs <;> omega
+    rw [Finset.sum_congr rfl expand,sum_add_distrib,sum_add_distrib]
+    simp only [← sum_filter,sum_const,smul_eq_mul]
+    simp [L,E,F,Nat.mul_comm]
+  obtain ⟨r,hr⟩ := Erdos151TripleExtension.even_incidence G S
+  change (∑ u ∈ S, d u) = r+r at hr
+  have parity : Even E.card := by
+    refine ⟨E.card / 2, ?_⟩
+    omega
+  have tens : S.filter (fun w => d w = 10) = L := by
+    ext w
+    by_cases hw : w ∈ S
+    · have lo := ten w hw
+      simp [L,hw]
+      omega
+    · simp [L,hw]
+  change (∀ w ∈ S, 10 ≤ d w) ∧ 18 ≤ D.card ∧ 10 ≤ E.card ∧ Even E.card ∧
+    (F.card = 36 → _)
+  refine ⟨ten,by omega,by omega,parity,?_⟩
+  intro full
+  change ((S.filter (fun w => d w = 10)).card = 6 ∧ E.card = 12) ∨
+    ((S.filter (fun w => d w = 10)).card = 8 ∧ E.card = 10)
+  rw [tens]
+  omega
+
+theorem support_degree_distribution (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (bad : 61 ≤ cliqueTransversalNumber G + 12)
+    (S : Finset (Fin 61)) (size : S.card = 54)
+    (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7) :
+    (∀ w ∈ S, 10 ≤ (S.filter (G.Adj w)).card) ∧
+    17 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
+    9 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card = 11)).card := by
+  obtain ⟨lo,hd,he,_⟩ := support_degree_parity G h4 deg bad S size cap
+  dsimp only at he
+  exact ⟨lo,by omega,by omega⟩
 
 theorem outsider_degree_counts (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
