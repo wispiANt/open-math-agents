@@ -4320,8 +4320,8 @@ private lemma wpa_analyticOnNhd_LFunctionResidueClassAux {q : ℕ} [NeZero q]
     funext s
     simp only [Pi.mul_apply, Pi.sub_apply, Pi.neg_apply, Finset.sum_apply,
       neg_div, mul_div_assoc] <;> {
-      apply congrArg (_ * ·)
-      apply congrArg (_ - ·)
+      congr 1
+      congr 1
       apply Finset.sum_congr
       · ext χ
         simp only [Finset.mem_compl, Finset.mem_singleton]
