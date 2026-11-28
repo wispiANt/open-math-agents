@@ -1026,6 +1026,7 @@ theorem H234_of_pentagonal (B : ℕ) (hB : 7 ≤ B)
     · have hp0 : partitionCount n % 2 = 0 := by omega
       exact ⟨h2 n hn (Or.inr hp0), hpar.2 hp0⟩
 
+open Finset in
 /-- Two growth bounds for strict partition counts. The upper bound removes a
 smallest part or lowers it. The strict lower bound increases a largest part. -/
 theorem partition_growth_bounds :
