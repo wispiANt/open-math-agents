@@ -586,4 +586,107 @@ theorem core_size_at_most_54 (G C : SimpleGraph (Fin 61)) (sub : C ≤ G)
   have yc : y ∈ contacts := mem_filter.mpr ⟨touches ys yz,yz.symm⟩
   exact xout (mem_union_right _ (mem_biUnion.mpr ⟨y,yc,mem_filter.mpr ⟨xs,xy.symm⟩⟩))
 
+/-- Seven outsiders must each reach every full internal neighborhood.
+Counting the two-edge paths by their middle vertex forces both a
+lower bound on deficient vertices and a lower bound on degree eleven. -/
+theorem outsider_degree_counts (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (bad : 61 ≤ cliqueTransversalNumber G + 12)
+    (S : Finset (Fin 61)) (size : S.card = 54)
+    (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7) :
+    12 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
+    4 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card = 11)).card := by
+  classical
+  let d := fun w => (S.filter (G.Adj w)).card
+  let O := Sᶜ
+  let F := S.filter (fun w => d w = 12)
+  let E := S.filter (fun w => d w = 11)
+  let L := S.filter (fun w => d w ≤ 10)
+  have oc : O.card = 7 := by dsimp [O]; rw [card_compl,Fintype.card_fin,size]
+  have partition (u) : (S.filter (G.Adj u)).card + (O.filter (G.Adj u)).card =
+      (univ.filter (G.Adj u)).card := by
+    have dis : Disjoint (S.filter (G.Adj u)) (O.filter (G.Adj u)) :=
+      Finset.disjoint_left.mpr fun {_} hs ho => (mem_compl.mp (mem_filter.mp ho).1) (mem_filter.mp hs).1
+    rw [← card_union_of_disjoint dis]
+    congr 1
+    ext w
+    by_cases h : w ∈ S <;> simp [O,h]
+  have ub (u) : d u ≤ 12 := by
+    have p := partition u
+    have g := deg u
+    dsimp [d]
+    omega
+  have lb (u) (hu : u ∈ S) : 8 ≤ d u := by
+    obtain ⟨I,isub,ui,ind,ic⟩ := seven_through G h4 deg S (by omega) cap hu
+    have b := deficit_budget G h4 deg S I isub ind ic cap
+    have split := I.add_sum_erase (fun w => 12-(S.filter (G.Adj w)).card) ui
+    dsimp [d]
+    omega
+  have hits (z) (hz : z ∈ O) : F ⊆ (S.filter (G.Adj z)).biUnion (fun y => S.filter (G.Adj y)) := by
+    intro x hx
+    obtain ⟨xs,full⟩ := mem_filter.mp hx
+    by_contra miss
+    apply detached_neighborhood G bad (S.filter (G.Adj x)) (fun _ hy => (mem_filter.mp hy).2)
+      full (fun h => (mem_compl.mp hz) (mem_filter.mp h).1)
+    intro y hy yz
+    exact miss (mem_biUnion.mpr ⟨y,mem_filter.mpr ⟨(mem_filter.mp hy).1,yz.symm⟩,
+      mem_filter.mpr ⟨xs,(mem_filter.mp hy).2.symm⟩⟩)
+  have reach := sum_mono O (fun _ => F.card) _ (fun z hz =>
+    (card_le_card (hits z hz)).trans (card_biUnion_le (s := S.filter (G.Adj z))
+      (t := fun y => S.filter (G.Adj y))))
+  change (∑ _ ∈ O, F.card) ≤ ∑ z ∈ O, ∑ y ∈ S.filter (G.Adj z), d y at reach
+  simp only [sum_const,smul_eq_mul,oc,sum_filter] at reach
+  rw [sum_comm] at reach
+  have paths (y) : (∑ z ∈ O, if G.Adj z y then d y else 0) =
+      (O.filter (G.Adj y)).card * d y := by
+    simp_rw [G.adj_comm (v := y)]
+    rw [← sum_filter]
+    simp
+  simp_rw [paths] at reach
+  let weight := fun y => if d y ≤ 10 then 32 else if d y = 11 then 11 else 0
+  have lim (y) (hy : y ∈ S) : (O.filter (G.Adj y)).card * d y ≤ weight y := by
+    have p := partition y
+    have g := deg y
+    have lo := lb y hy
+    have hi := ub y
+    change d y + _ = _ at p
+    have out : (O.filter (G.Adj y)).card ≤ 12 - d y := by omega
+    apply (Nat.mul_le_mul_right _ out).trans
+    dsimp [weight]
+    have values : d y = 8 ∨ d y = 9 ∨ d y = 10 ∨ d y = 11 ∨ d y = 12 := by omega
+    rcases values with h | h | h | h | h <;> rw [h] <;> decide
+  have tot := reach.trans (sum_mono S _ weight lim)
+  have weights : (∑ y ∈ S, weight y) = 32*L.card + 11*E.card := by
+    have eqn (y) : weight y = (if d y ≤ 10 then 32 else 0) + (if d y = 11 then 11 else 0) := by
+      dsimp [weight]
+      split_ifs <;> omega
+    simp_rw [eqn]
+    rw [sum_add_distrib,← sum_filter,← sum_filter]
+    simp [L,E,Nat.mul_comm]
+  rw [weights] at tot
+  let D := S.filter (fun w => d w < 12)
+  have parts : D = L ∪ E := by
+    ext w
+    by_cases hw : w ∈ S <;> simp [D,L,E,hw]
+    omega
+  have dis : Disjoint L E := disjoint_left.mpr fun {_} h k => by
+    have a := (mem_filter.mp h).2
+    have b := (mem_filter.mp k).2
+    omega
+  have dc : D.card = L.card + E.card := by rw [parts,card_union_of_disjoint dis]
+  have sf : S = D ∪ F := by
+    ext w
+    have h := ub w
+    by_cases hw : w ∈ S <;> simp [D,F,hw]
+    omega
+  have df : Disjoint D F := disjoint_left.mpr fun {_} h k => by
+    have a := (mem_filter.mp h).2
+    have b := (mem_filter.mp k).2
+    omega
+  have sc := congrArg Finset.card sf
+  rw [card_union_of_disjoint df,size] at sc
+  have small : L.card ≤ 8 := few_degree_at_most_ten G h4 deg S size cap
+  change 12 ≤ D.card ∧ 4 ≤ E.card
+  omega
+
 end Erdos151SupportSize
