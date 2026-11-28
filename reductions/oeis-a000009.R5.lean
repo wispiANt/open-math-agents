@@ -4,12 +4,14 @@ import OMAStatements.S_oeis_a000009
 # Reduction oeis-a000009.R5 of A000009 (two conjectures of Zhi-Wei Sun)
 
 Credit: @Jwolf52
+Consecutive-partition growth and index reduction: @wispiANt
 
 Refines R4: the same three open steps, with the proved range of the non-divisibility
 conjectures raised from `n ≤ 100` to `n ≤ 1000` by packed tables (one natural number per row,
 `w`-bit slots, so the kernel works with its fast big-number arithmetic).
 
-* `H1`: the representation conjecture for `n > 997436` (as in R2).
+* `H1`: beyond 997436, consecutive pair sums are covered. For the remaining sums,
+  only smaller-to-larger divisibility across nonadjacent indices needs to be checked.
 * `H2`, `H3`: the three non-divisibility conjectures, for `n > 1000`, in a reduced form.
   For `n > 7`, `q(n) ≥ 3`, so `q(n)` divides at most one of `p(n) - 1, p(n), p(n) + 1`
   (`at_most_one`). Together they say `2 ≤ p(n) % q(n) ≤ q(n) - 2` (`three_iff_mod`).
@@ -36,12 +38,14 @@ namespace OMA.R_oeis_a000009_R5
 
 open OMA.S_oeis_a000009
 
-/-- The representation conjecture beyond the proved range. -/
+/-- Beyond the finite range and the two-term family, choose positive strict
+partition indices. Only forward divisibility across nonadjacent indices needs a witness. -/
 def H1 : Prop :=
-  ∀ n : ℕ, 997436 < n → ∃ T : Finset ℕ,
-    (∀ x ∈ T, ∃ m : ℕ, 0 < m ∧ x = strictPartitionCount m) ∧
-    (∀ x ∈ T, ∀ y ∈ T, x ≠ y → ¬ x ∣ y) ∧
-    (∑ x ∈ T, x) = n
+  ∀ n : ℕ, 997436 < n →
+    (∀ i : ℕ, 5 ≤ i → n ≠ strictPartitionCount i + strictPartitionCount (i+1)) →
+    ∃ I : Finset ℕ, (∀ i ∈ I, 4 ≤ i) ∧
+      (∀ i ∈ I, ∀ j ∈ I, i+1 < j → ¬ strictPartitionCount i ∣ strictPartitionCount j) ∧
+      (∑ i ∈ I, strictPartitionCount i) = n
 
 /-- `q(n) ∤ p(n)`, needed only when `n` is pentagonal or `p(n)` is even. -/
 def H2 : Prop :=
@@ -1022,16 +1026,352 @@ theorem H234_of_pentagonal (B : ℕ) (hB : 7 ≤ B)
     · have hp0 : partitionCount n % 2 = 0 := by omega
       exact ⟨h2 n hn (Or.inr hp0), hpar.2 hp0⟩
 
+/-- Two growth bounds for strict partition counts. The upper bound removes a
+smallest part or lowers it. The strict lower bound increases a largest part. -/
+theorem partition_growth_bounds :
+    (∀ n, strictPartitionCount (n+2) ≤ strictPartitionCount (n+1) + strictPartitionCount n) ∧
+    (∀ n, 4 ≤ n → strictPartitionCount n < strictPartitionCount (n+1)) := by
+  let family : ℕ → Finset (Finset ℕ) := fun n =>
+    (Icc 1 n).powerset.filter (fun s => ∑ i ∈ s, i = n)
+
+  have count_family (n : ℕ) : strictPartitionCount n = (family n).card :=
+    strictPartitionCount_eq_subsetCount n
+
+  have mem_family {s : Finset ℕ} {n : ℕ} :
+      s ∈ family n ↔ (∀ a ∈ s, 0 < a) ∧ ∑ i ∈ s, i = n := by
+    simp only [family, mem_filter, mem_powerset]
+    constructor
+    · exact fun ⟨hs,h⟩ => ⟨fun a ha => (mem_Icc.mp (hs ha)).1,h⟩
+    · rintro ⟨hs,h⟩
+      refine ⟨fun a ha => mem_Icc.mpr ⟨hs _ ha, ?_⟩, h⟩
+      rw [← h]
+      exact single_le_sum (f := id) (fun _ _ => Nat.zero_le _) ha
+
+  have nonempty_of_weight {s : Finset ℕ} {n : ℕ} (hn : 0 < n) (hs : s ∈ family n) :
+      s.Nonempty := by
+    by_contra! he
+    have := (mem_family.mp hs).2
+    simp [he] at this
+    omega
+
+  let lower : Finset ℕ → Finset ℕ := fun s =>
+    if h : s.Nonempty then insert (s.min' h - 1) (s.erase (s.min' h)) else ∅
+
+  let restore : Finset ℕ → Finset ℕ := fun s =>
+    if h : s.Nonempty then insert (s.min' h + 1) (s.erase (s.min' h)) else ∅
+
+  have lower_spec {s : Finset ℕ} {n : ℕ} (hs : s ∈ family (n+1)) (hone : 1 ∉ s) :
+      lower s ∈ family n ∧ restore (lower s) = s := by
+    have hne := nonempty_of_weight (by omega) hs
+    let a := s.min' hne
+    have ham : a ∈ s := s.min'_mem hne
+    have hpos := (mem_family.mp hs).1 _ ham
+    have ha : 1 < a := by
+      have : a ≠ 1 := fun e => hone (e ▸ ham)
+      omega
+    have hlow : ∀ x ∈ s, a ≤ x := fun x hx => s.min'_le x hx
+    have hfresh : a-1 ∉ s.erase a := by
+      intro hm
+      have := hlow _ (mem_erase.mp hm).2
+      omega
+    let t := insert (a-1) (s.erase a)
+    have ht : t.Nonempty := insert_nonempty _ _
+    have hm : t.min' ht = a-1 := by
+      apply (min'_eq_iff ..).2
+      refine ⟨mem_insert_self .., ?_⟩
+      intro x hx
+      rcases mem_insert.mp hx with rfl | hx
+      · exact le_rfl
+      · have := hlow _ (mem_erase.mp hx).2
+        omega
+    have he : lower s = t := by simp [lower, hne, t, a]
+    rw [he]
+    constructor
+    · apply mem_family.mpr
+      constructor
+      · intro x hx
+        rcases mem_insert.mp hx with rfl | hx
+        · omega
+        · exact (mem_family.mp hs).1 _ (mem_erase.mp hx).2
+      · have hsum := sum_erase_add _ id ham
+        have htotal := (mem_family.mp hs).2
+        dsimp at hsum
+        dsimp [t]
+        rw [sum_insert hfresh]
+        omega
+    · dsimp only [restore]
+      rw [dif_pos ht, hm]
+      simp [t, hfresh, show a-1+1=a by omega, insert_erase ham]
+
+  have lower_inj (n : ℕ) :
+      Set.InjOn lower ((family (n+1)).filter fun s => 1 ∉ s) := by
+    intro s hs t ht he
+    obtain ⟨hs,h₁⟩ := mem_filter.mp hs
+    obtain ⟨ht,h₂⟩ := mem_filter.mp ht
+    rw [← (lower_spec hs h₁).2, ← (lower_spec ht h₂).2, he]
+
+  have erase_one_spec {s : Finset ℕ} {n : ℕ} (hs : s ∈ family (n+1)) (h : 1 ∈ s) :
+      s.erase 1 ∈ family n ∧ 1 ∉ s.erase 1 := by
+    have hh := sum_erase_add _ id h
+    have := (mem_family.mp hs).2
+    refine ⟨mem_family.mpr ⟨fun x hx => (mem_family.mp hs).1 _ (mem_erase.mp hx).2, ?_⟩, by simp⟩
+    dsimp at hh
+    omega
+
+  have fibonacci_bound (n : ℕ) : strictPartitionCount (n+2) ≤
+      strictPartitionCount (n+1) + strictPartitionCount n := by
+    simp only [count_family]
+    let f := family (n+2)
+    have h₁ : (f.filter fun s => 1 ∉ s).card ≤ (family (n+1)).card :=
+      card_le_card_of_injOn lower (fun _ h => (lower_spec (mem_filter.mp h).1 (mem_filter.mp h).2).1)
+        (lower_inj _)
+    have h₂ : (f.filter fun s => 1 ∈ s).card ≤ (family n).card := by
+      apply card_le_card_of_injOn (fun s => lower (s.erase 1))
+      · intro s hs
+        obtain ⟨h,hm⟩ := mem_filter.mp hs
+        obtain ⟨ht,ht'⟩ := erase_one_spec h hm
+        exact (lower_spec ht ht').1
+      · intro s hs t ht he
+        obtain ⟨hs,h₁⟩ := mem_filter.mp hs
+        obtain ⟨ht,h₂⟩ := mem_filter.mp ht
+        obtain ⟨es,es'⟩ := erase_one_spec hs h₁
+        obtain ⟨et,et'⟩ := erase_one_spec ht h₂
+        have eq := lower_inj n (mem_filter.mpr ⟨es,es'⟩) (mem_filter.mpr ⟨et,et'⟩) he
+        simpa [insert_erase h₁, insert_erase h₂] using congrArg (insert 1) eq
+    have := card_filter_add_card_filter_not (s := f) (fun s => 1 ∈ s)
+    change f.card ≤ _
+    omega
+
+  let bump : Finset ℕ → Finset ℕ := fun s =>
+    if h : s.Nonempty then insert (s.max' h + 1) (s.erase (s.max' h)) else {1}
+
+  have bump_spec {s : Finset ℕ} {n : ℕ} (hn : 0 < n) (hs : s ∈ family n) :
+      bump s ∈ family (n+1) ∧ ∃ a, a ∈ s ∧ bump s = insert (a+1) (s.erase a) ∧
+        (∀ x ∈ bump s, x ≤ a+1) ∧ a ∉ bump s := by
+    have hne := nonempty_of_weight hn hs
+    let a := s.max' hne
+    have ham : a ∈ s := s.max'_mem hne
+    have hub : ∀ x ∈ s, x ≤ a := fun x hx => s.le_max' x hx
+    have hnew : a+1 ∉ s.erase a := by
+      intro hm
+      have := hub _ (mem_erase.mp hm).2
+      omega
+    have he : bump s = insert (a+1) (s.erase a) := by simp [bump, hne, a]
+    rw [he]
+    constructor
+    · apply mem_family.mpr
+      constructor
+      · intro x hx
+        rcases mem_insert.mp hx with rfl | hx
+        · omega
+        · exact (mem_family.mp hs).1 _ (mem_erase.mp hx).2
+      · rw [sum_insert hnew]
+        have hsum := sum_erase_add _ id ham
+        have := (mem_family.mp hs).2
+        dsimp at hsum
+        omega
+    · refine ⟨a, ham, rfl, ?_, by simp⟩
+      intro x hx
+      rcases mem_insert.mp hx with rfl | hx
+      · exact le_rfl
+      · have := hub _ (mem_erase.mp hx).2
+        omega
+
+  have bump_inj (n : ℕ) (hn : 0 < n) : Set.InjOn bump (family n) := by
+    intro s hs t ht he
+    obtain ⟨_, a, has, hsa, hmax, _⟩ := bump_spec hn hs
+    obtain ⟨_, b, hbt, htb, htmax, _⟩ := bump_spec hn ht
+    have hma : a+1 ∈ bump s := hsa ▸ mem_insert_self ..
+    have hmb : b+1 ∈ bump t := htb ▸ mem_insert_self ..
+    have := htmax _ (he ▸ hma)
+    have := hmax _ (he ▸ hmb)
+    have hab : a = b := by omega
+    subst b
+    have hnotS : a+1 ∉ s.erase a := by
+      have hne := nonempty_of_weight hn hs
+      have hmaxeq : s.max' hne = a := by
+        have ha' : s.max' hne + 1 ∈ bump s := by simp [bump,hne]
+        have := hmax _ ha'
+        have := s.le_max' a has
+        omega
+      intro hm
+      have := s.le_max' _ (mem_erase.mp hm).2
+      omega
+    have hnotT : a+1 ∉ t.erase a := by
+      intro hm
+      have htne := nonempty_of_weight hn ht
+      have hb' : t.max' htne + 1 ∈ bump t := by simp [bump,htne]
+      have := htmax _ hb'
+      have := t.le_max' _ (mem_erase.mp hm).2
+      omega
+    rw [hsa, htb] at he
+    have ha := congrArg (fun u : Finset ℕ => u.erase (a+1)) he
+    simp [hnotS, hnotT] at ha
+    simpa [insert_erase has, insert_erase hbt] using congrArg (insert a) ha
+
+  have close_pair_partition (n : ℕ) (hn : 4 ≤ n) :
+      ∃ s ∈ family (n+1), ∃ m, m ∈ s ∧ m+1 ∈ s ∧ ∀ x ∈ s, x ≤ m+1 := by
+    let m := n/2
+    have hm : 1 < m := by dsimp [m]; omega
+    by_cases h : n = 2*m
+    · refine ⟨{m,m+1}, ?_, m, by simp, by simp, ?_⟩
+      · apply mem_family.mpr
+        simp
+        omega
+      · simp
+    · have hn' : n = 2*m+1 := by dsimp [m] at *; omega
+      refine ⟨{1,m,m+1}, ?_, m, by simp, by simp, ?_⟩
+      · apply mem_family.mpr
+        constructor
+        · simp; omega
+        · have hmem : (1 : ℕ) ∉ ({m,m+1} : Finset ℕ) := by simp; omega
+          rw [sum_insert hmem]
+          simp
+          omega
+      · simp
+
+  have strict_growth (n : ℕ) (hn : 4 ≤ n) : strictPartitionCount n < strictPartitionCount (n+1) := by
+    simp only [count_family]
+    have himg : (family n).image bump ⊆ family (n+1) := by
+      intro x hx
+      obtain ⟨s,hs,rfl⟩ := mem_image.mp hx
+      exact (bump_spec (by omega) hs).1
+    obtain ⟨t,ht,m,hm,hm',hmx⟩ := close_pair_partition n hn
+    have hmiss : t ∉ (family n).image bump := by
+      intro h
+      obtain ⟨s,hs,rfl⟩ := mem_image.mp h
+      obtain ⟨_,a,_,he,hmax,hgap⟩ := bump_spec (by omega) hs
+      have ha : a+1 ∈ bump s := he ▸ mem_insert_self ..
+      have := hmx _ ha
+      have := hmax _ hm'
+      have : a=m := by omega
+      exact hgap (this ▸ hm)
+    rw [← card_image_of_injOn (bump_inj n (by omega))]
+    exact card_lt_card (lt_of_le_of_ne himg (fun e => hmiss (e ▸ ht)))
+  exact ⟨fibonacci_bound, strict_growth⟩
+
+/-- Consecutive strict partition counts form a divisibility antichain from index 5. -/
+theorem consecutive_antichain (n : ℕ) (hn : 5 ≤ n) :
+    ¬ strictPartitionCount n ∣ strictPartitionCount (n+1) ∧
+    ¬ strictPartitionCount (n+1) ∣ strictPartitionCount n := by
+  obtain ⟨k,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (show n ≠ 0 by omega)
+  change (¬ strictPartitionCount (k+1) ∣ strictPartitionCount (k+2)) ∧ _
+  have h₀ := partition_growth_bounds.2 k (by omega)
+  have h₁ := partition_growth_bounds.2 (k+1) (by omega)
+  change strictPartitionCount (k+1) < strictPartitionCount (k+2) at h₁
+  have hb := partition_growth_bounds.1 k
+  constructor
+  · rintro ⟨c,hc⟩
+    have htwo : 2 ≤ c := by
+      by_contra! h
+      rcases (show c=0 ∨ c=1 by omega) with rfl | rfl <;> simp_all
+    have := Nat.mul_le_mul_left (strictPartitionCount (k+1)) htwo
+    omega
+  · change ¬ strictPartitionCount (k+2) ∣ strictPartitionCount (k+1)
+    intro hd
+    have := Nat.le_of_dvd (show 0 < strictPartitionCount (k+1) by omega) hd
+    omega
+
+theorem represented_pair (n : ℕ) (hn : 5 ≤ n) :
+    ∃ terms : Fin 2 → ℕ,
+      (∀ i, ∃ m : ℕ, 0 < m ∧ terms i = strictPartitionCount m) ∧
+      (∑ i, terms i) = strictPartitionCount n + strictPartitionCount (n+1) ∧
+      (∀ i j, i ≠ j → ¬ terms i ∣ terms j) := by
+  let terms : Fin 2 → ℕ := fun i => if i = 0 then strictPartitionCount n else strictPartitionCount (n+1)
+  refine ⟨terms, ?_, ?_, ?_⟩
+  · intro i
+    by_cases hi : i=0
+    · exact ⟨n, by omega, by simp [terms,hi]⟩
+    · exact ⟨n+1, by omega, by simp [terms,hi]⟩
+  · simp [terms, Fin.sum_univ_two]
+  · intro i j hij
+    obtain ⟨ha,hb⟩ := consecutive_antichain n hn
+    by_cases hi : i=0
+    · have hj : j ≠ 0 := fun e => hij (hi.trans e.symm)
+      simpa [terms,hi,hj] using ha
+    · have hj : j=0 := by omega
+      simpa [terms,hi,hj] using hb
+
+theorem unbounded_pair_sums (B : ℕ) :
+    ∃ n : ℕ, 5 ≤ n ∧ B < strictPartitionCount n + strictPartitionCount (n+1) := by
+  have lower : ∀ i : ℕ, i ≤ strictPartitionCount (5+i) := by
+    intro i
+    induction i with
+    | zero => omega
+    | succ i ih =>
+      change i+1 ≤ strictPartitionCount (5+i+1)
+      have hh := partition_growth_bounds.2 (5+i) (by omega)
+      omega
+  exact ⟨5+(B+1), by omega, by have := lower (B+1); omega⟩
+
+/-- The finite boundary also satisfies consecutive nondivisibility. -/
+theorem consecutive_from_four (n : ℕ) (hn : 4 ≤ n) :
+    ¬ strictPartitionCount n ∣ strictPartitionCount (n+1) ∧
+    ¬ strictPartitionCount (n+1) ∣ strictPartitionCount n := by
+  by_cases h : n=4
+  · subst n
+    simp only [strictPartitionCount_eq_subsetCount]
+    decide +kernel
+  · exact consecutive_antichain n (by omega)
+
+/-- To certify any set of indices from 4 onwards, only test a smaller
+    value against a larger value at least two indices away. -/
+theorem represented_of_spaced_checks (I : Finset ℕ) (hI : ∀ i ∈ I, 4 ≤ i)
+    (hcheck : ∀ i ∈ I, ∀ j ∈ I, i+1 < j → ¬ strictPartitionCount i ∣ strictPartitionCount j) :
+    ∃ T : Finset ℕ,
+      (∀ x ∈ T, ∃ m : ℕ, 0 < m ∧ x = strictPartitionCount m) ∧
+      (∀ x ∈ T, ∀ y ∈ T, x ≠ y → ¬ x ∣ y) ∧
+      (∑ x ∈ T, x) = ∑ i ∈ I, strictPartitionCount i := by
+  have hinc : ∀ i j : ℕ, 4 ≤ i → i < j → strictPartitionCount i < strictPartitionCount j := by
+    intro i j hi hj
+    induction j, hj using Nat.le_induction with
+    | base => exact partition_growth_bounds.2 _ hi
+    | succ j hj ih => exact ih.trans (partition_growth_bounds.2 _ (by omega))
+  refine ⟨I.image strictPartitionCount, ?_, ?_, ?_⟩
+  · intro x hx
+    obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp hx
+    exact ⟨i, by have := hI i hi; omega, rfl⟩
+  · intro x hx y hy hxy
+    obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp hx
+    obtain ⟨j,hj,rfl⟩ := Finset.mem_image.mp hy
+    by_cases h : i < j
+    · by_cases hnext : j = i+1
+      · subst j
+        exact (consecutive_from_four _ (hI i hi)).1
+      · exact hcheck i hi j hj (by omega)
+    · have hlt : j < i := by
+        have : i ≠ j := fun eq => hxy (congrArg strictPartitionCount eq)
+        omega
+      have hp : 0 < strictPartitionCount j := by
+        have hj' := hI j hj
+        by_cases he : j=4
+        · subst j; rw [strictPartitionCount_eq_subsetCount]; decide +kernel
+        · have := hinc 4 j (by decide) (by omega)
+          omega
+      exact fun hd => (Nat.not_le_of_lt (hinc _ _ (hI j hj) hlt)) (Nat.le_of_dvd hp hd)
+  · apply Finset.sum_image
+    intro i hi j hj he
+    by_contra h
+    rcases lt_or_gt_of_ne h with h | h
+    · exact (hinc _ _ (hI i hi) h).ne he
+    · exact (hinc _ _ (hI j hj) h).ne he.symm
+
 theorem main : H1 → H2 → H3 → type_of% @OMA.S_oeis_a000009.main := by
   intro h1 h2 h3
   refine ⟨?_, fun n hn => ?_⟩
   · intro n hn
+    by_cases hp : ∃ i : ℕ, 5 ≤ i ∧ n = strictPartitionCount i + strictPartitionCount (i+1)
+    · obtain ⟨i,hi,rfl⟩ := hp
+      obtain ⟨t,ht⟩ := represented_pair i hi
+      exact ⟨2,t,ht⟩
     obtain ⟨T, hq, hanti, hsum⟩ : ∃ T : Finset ℕ,
         (∀ x ∈ T, ∃ m : ℕ, 0 < m ∧ x = strictPartitionCount m) ∧
         (∀ x ∈ T, ∀ y ∈ T, x ≠ y → ¬ x ∣ y) ∧ (∑ x ∈ T, x) = n := by
       by_cases hb : n ≤ 997436
       · exact H1_le n hn hb
-      · exact h1 n (by omega)
+      · obtain ⟨I,hI,hchecks,hSum⟩ := h1 n (by omega) (fun i hi e => hp ⟨i,hi,e⟩)
+        obtain ⟨T,hq,hanti,ht⟩ := represented_of_spaced_checks I hI hchecks
+        exact ⟨T,hq,hanti,ht.trans hSum⟩
     obtain ⟨k, terms, hterms, hs, hdiv⟩ := rep_of_finset T hq hanti
     exact ⟨k, terms, hterms, hs.trans hsum, hdiv⟩
   · by_cases hb : n ≤ 1000
