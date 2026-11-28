@@ -589,13 +589,14 @@ theorem core_size_at_most_54 (G C : SimpleGraph (Fin 61)) (sub : C ≤ G)
 /-- Seven outsiders must each reach every full internal neighborhood.
 Counting the two-edge paths by their middle vertex forces both a
 lower bound on deficient vertices and a lower bound on degree eleven. -/
-theorem outsider_degree_counts (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+theorem support_degree_distribution (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
     (bad : 61 ≤ cliqueTransversalNumber G + 12)
     (S : Finset (Fin 61)) (size : S.card = 54)
     (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7) :
-    12 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
-    4 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card = 11)).card := by
+    (∀ w ∈ S, 10 ≤ (S.filter (G.Adj w)).card) ∧
+    17 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
+    9 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card = 11)).card := by
   classical
   let d := fun w => (S.filter (G.Adj w)).card
   let O := Sᶜ
@@ -643,27 +644,31 @@ theorem outsider_degree_counts (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     rw [← sum_filter]
     simp
   simp_rw [paths] at reach
-  let weight := fun y => if d y ≤ 10 then 32 else if d y = 11 then 11 else 0
-  have lim (y) (hy : y ∈ S) : (O.filter (G.Adj y)).card * d y ≤ weight y := by
-    have p := partition y
-    have g := deg y
-    have lo := lb y hy
-    have hi := ub y
-    change d y + _ = _ at p
-    have out : (O.filter (G.Adj y)).card ≤ 12 - d y := by omega
-    apply (Nat.mul_le_mul_right _ out).trans
-    dsimp [weight]
-    have values : d y = 8 ∨ d y = 9 ∨ d y = 10 ∨ d y = 11 ∨ d y = 12 := by omega
-    rcases values with h | h | h | h | h <;> rw [h] <;> decide
-  have tot := reach.trans (sum_mono S _ weight lim)
-  have weights : (∑ y ∈ S, weight y) = 32*L.card + 11*E.card := by
-    have eqn (y) : weight y = (if d y ≤ 10 then 32 else 0) + (if d y = 11 then 11 else 0) := by
-      dsimp [weight]
-      split_ifs <;> omega
-    simp_rw [eqn]
-    rw [sum_add_distrib,← sum_filter,← sum_filter]
-    simp [L,E,Nat.mul_comm]
-  rw [weights] at tot
+  have capacity (k : ℕ) (bound : ∀ y ∈ S, d y ≤ 10 → (12-d y)*d y ≤ k) :
+      7*F.card ≤ k*L.card + 11*E.card := by
+    let weight := fun y => if d y ≤ 10 then k else if d y = 11 then 11 else 0
+    have lim (y) (hy : y ∈ S) : (O.filter (G.Adj y)).card * d y ≤ weight y := by
+      have p := partition y
+      have g := deg y
+      have lo := lb y hy
+      have hi := ub y
+      change d y + _ = _ at p
+      have out : (O.filter (G.Adj y)).card ≤ 12 - d y := by omega
+      apply (Nat.mul_le_mul_right _ out).trans
+      by_cases low : d y ≤ 10
+      · simpa [weight,low] using bound y hy low
+      · have values : d y = 11 ∨ d y = 12 := by omega
+        rcases values with h | h <;> simp [weight,h]
+    have tot := reach.trans (sum_mono S _ weight lim)
+    have weights : (∑ y ∈ S, weight y) = k*L.card + 11*E.card := by
+      have eqn (y) : weight y = (if d y ≤ 10 then k else 0) + (if d y = 11 then 11 else 0) := by
+        dsimp [weight]
+        split_ifs <;> omega
+      simp_rw [eqn]
+      rw [sum_add_distrib,← sum_filter,← sum_filter]
+      simp [L,E,Nat.mul_comm]
+    rw [weights] at tot
+    exact tot
   let D := S.filter (fun w => d w < 12)
   have parts : D = L ∪ E := by
     ext w
@@ -686,7 +691,106 @@ theorem outsider_degree_counts (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
   have sc := congrArg Finset.card sf
   rw [card_union_of_disjoint df,size] at sc
   have small : L.card ≤ 8 := few_degree_at_most_ten G h4 deg S size cap
-  change 12 ≤ D.card ∧ 4 ≤ E.card
-  omega
+  have stage (k : ℕ) (m : ℕ) (floor : ∀ u ∈ S, m ≤ d u)
+      (arith : ∀ n : ℕ, m ≤ n → n ≤ 10 → (12-n)*n ≤ k) :=
+    capacity k (fun u hu low => arith _ (floor u hu) low)
+  have initial := stage 32 8 lb (by
+    intro n lo hi
+    have h : n = 8 ∨ n = 9 ∨ n = 10 := by omega
+    rcases h with h | h | h <;> rw [h] <;> decide)
+  have triple {x y z : Fin 61} (xs : x ∈ S) (ys : y ∈ S) (zs : z ∈ S)
+      (xy : x ≠ y) (xz : x ≠ z) (yz : y ≠ z)
+      (a : ¬G.Adj x y) (b : ¬G.Adj x z) (c : ¬G.Adj y z) :
+      (12-d x) + (12-d y) + (12-d z) ≤ 4 := by
+    let T : Finset (Fin 61) := {x,y,z}
+    have ti : G.IsIndepSet (T : Set (Fin 61)) := by
+      intro u hu v hv ne e
+      change u ∈ ({x,y,z} : Finset _) at hu
+      change v ∈ ({x,y,z} : Finset _) at hv
+      simp only [mem_insert,mem_singleton] at hu hv
+      rcases hu with rfl | rfl | rfl <;> rcases hv with rfl | rfl | rfl <;> first
+        | exact ne rfl | exact a e | exact b e | exact c e
+        | exact a e.symm | exact b e.symm | exact c e.symm
+    have h := triple_deficit_budget G h4 deg S T (by omega) (by simp [T,insert_subset_iff,xs,ys,zs])
+      cap ti (by simp [T,xy,xz,yz]) (by omega)
+    change (∑ u ∈ T, (12-d u)) + 2*S.card ≤ 112 at h
+    simp [T,xy,xz,yz,size] at h
+    omega
+  let N := fun x => S.filter (G.Adj x)
+  let closed := fun x => insert x (N x)
+  have cc (x) : (closed x).card ≤ d x + 1 := card_insert_le _ _
+  have pair {x y} (xs : x ∈ S) (ys : y ∈ S) (xy : x ≠ y) (a : ¬G.Adj x y) :
+      (12-d x) + (12-d y) ≤ 4 := by
+    have left := cc x
+    have right := cc y
+    have un := card_union_le (closed x) (closed y)
+    obtain ⟨z,zs,zo⟩ : ∃ z ∈ S, z ∉ closed x ∪ closed y := by
+      by_contra! cover
+      have bound := card_le_card (show S ⊆ closed x ∪ closed y from fun v hv => cover v hv)
+      have dx := ub x
+      have dy := ub y
+      omega
+    have off (w) (h : z ∉ closed w) : w ≠ z ∧ ¬ G.Adj w z := by
+      simpa [closed,N,zs,ne_comm] using h
+    obtain ⟨xz,b⟩ := off x (fun h => zo (mem_union_left _ h))
+    obtain ⟨yz,c⟩ := off y (fun h => zo (mem_union_right _ h))
+    have h := triple xs ys zs xy xz yz a b c
+    omega
+  have nine (x) (xs : x ∈ S) : 9 ≤ d x := by
+    by_contra! low
+    have cover : D ⊆ closed x := by
+      intro y hy
+      obtain ⟨ys,dy⟩ := mem_filter.mp hy
+      by_contra miss
+      have off : y ≠ x ∧ ¬ G.Adj x y := by simpa [closed,N,ys] using miss
+      have h := pair xs ys off.1.symm off.2
+      omega
+    have bound := card_le_card cover
+    have left := cc x
+    omega
+  have mid := stage 27 9 nine (by
+    intro n lo hi
+    have h : n = 9 ∨ n = 10 := by omega
+    rcases h with h | h <;> rw [h]
+    decide)
+  have ten (x) (xs : x ∈ S) : 10 ≤ d x := by
+    by_contra! low
+    let B := D \ closed x
+    have clique : G.IsClique (B : Set (Fin 61)) := by
+      intro y hy z hz yz
+      obtain ⟨yd,yo⟩ := mem_sdiff.mp hy
+      obtain ⟨zd,zo⟩ := mem_sdiff.mp hz
+      obtain ⟨ys,dy⟩ := mem_filter.mp yd
+      obtain ⟨zs,dz⟩ := mem_filter.mp zd
+      have oy : y ≠ x ∧ ¬G.Adj x y := by simpa [closed,N,ys] using yo
+      have oz : z ≠ x ∧ ¬G.Adj x z := by simpa [closed,N,zs] using zo
+      by_contra missing
+      have h := triple xs ys zs oy.1.symm oz.1.symm yz oy.2 oz.2 missing
+      omega
+    have bc : B.card ≤ 3 := by
+      by_contra! big
+      obtain ⟨A,as,ac⟩ := exists_subset_card_eq (s := B) (show 4 ≤ B.card by omega)
+      exact h4 A ⟨clique.subset (by exact_mod_cast as),ac⟩
+    have cut := card_sdiff_add_card_inter D (closed x)
+    have inter := card_le_card (inter_subset_right (s₁ := D) (s₂ := closed x))
+    have left := cc x
+    change (D \ closed x).card ≤ 3 at bc
+    omega
+  have finalBound := stage 20 10 ten (by
+    intro n lo hi
+    have h : n = 10 := by omega
+    rw [h])
+  change (∀ w ∈ S, 10 ≤ d w) ∧ 17 ≤ D.card ∧ 9 ≤ E.card
+  exact ⟨ten,by omega,by omega⟩
+
+theorem outsider_degree_counts (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (bad : 61 ≤ cliqueTransversalNumber G + 12)
+    (S : Finset (Fin 61)) (size : S.card = 54)
+    (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7) :
+    12 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ∧
+    4 ≤ (S.filter (fun w => (S.filter (G.Adj w)).card = 11)).card := by
+  obtain ⟨_,hd,he⟩ := support_degree_distribution G h4 deg bad S size cap
+  exact ⟨by omega,by omega⟩
 
 end Erdos151SupportSize
