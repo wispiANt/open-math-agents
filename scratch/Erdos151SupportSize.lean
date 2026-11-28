@@ -890,6 +890,88 @@ theorem support_boundary_saturation (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFre
     change (univ.filter (G.Adj y)).card = 12 ∧ (O.filter (G.Adj y)).card = 12 - d y
     constructor <;> omega
 
+/-- In the boundary case, the four contacts of an outsider do not suffice
+to dominate the support. Its outside neighbors must supply the rest. -/
+theorem outside_neighbor_bounds (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (bad : 61 ≤ cliqueTransversalNumber G + 12)
+    (S : Finset (Fin 61)) (size : S.card = 54)
+    (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7)
+    (full : (S.filter (fun w => (S.filter (G.Adj w)).card = 12)).card = 34) :
+    let L := S.filter (fun w => (S.filter (G.Adj w)).card = 10)
+    (∀ z ∈ Sᶜ, 6 + (L.filter (G.Adj z)).card ≤ 4*(Sᶜ.filter (G.Adj z)).card ∧
+      2 ≤ (Sᶜ.filter (G.Adj z)).card) ∧
+    ∃ z ∈ Sᶜ, 3 ≤ (Sᶜ.filter (G.Adj z)).card := by
+  classical
+  let O := Sᶜ
+  let d := fun w => (S.filter (G.Adj w)).card
+  let L := S.filter (fun w => d w = 10)
+  obtain ⟨floor,_,_,_,_,boundary⟩ := support_boundary_saturation G h4 deg bad S size cap
+  obtain ⟨lc,_,outside,inside⟩ := boundary full
+  change L.card = 8 at lc
+  have oc : O.card = 7 := by dsimp [O]; rw [card_compl,Fintype.card_fin,size]
+  have bound (z) (zo : z ∈ O) : 6 + (L.filter (G.Adj z)).card ≤ 4*(O.filter (G.Adj z)).card := by
+    let A := S.filter (G.Adj z)
+    let B := O.filter (G.Adj z)
+    let row := fun y => S.filter (G.Adj y)
+    have ac : A.card = 4 := (outside z zo).1
+    have cover : S ⊆ A ∪ A.biUnion row ∪ B.biUnion row := by
+      intro x xs
+      by_contra miss
+      have xa : x ∉ A := fun h => miss (mem_union_left _ (mem_union_left _ h))
+      have zx : ¬ G.Adj z x := fun e => xa (mem_filter.mpr ⟨xs,e⟩)
+      apply detached_neighborhood G bad (univ.filter (G.Adj x))
+        (fun _ h => (mem_filter.mp h).2) (inside x xs).1 (fun h => zx (mem_filter.mp h).2.symm)
+      intro y hy yz
+      have reach : x ∈ row y := mem_filter.mpr ⟨xs,(mem_filter.mp hy).2.symm⟩
+      by_cases ys : y ∈ S
+      · exact miss (mem_union_left _ (mem_union_right _
+          (mem_biUnion.mpr ⟨y,mem_filter.mpr ⟨ys,yz.symm⟩,reach⟩)))
+      · exact miss (mem_union_right _
+          (mem_biUnion.mpr ⟨y,mem_filter.mpr ⟨mem_compl.mpr ys,yz.symm⟩,reach⟩))
+    have one (y) (hy : y ∈ A) : d y + (if d y = 10 then 1 else 0) ≤ 11 := by
+      obtain ⟨ys,zy⟩ := mem_filter.mp hy
+      have pos := card_pos.mpr (show (O.filter (G.Adj y)).Nonempty from
+        ⟨z,mem_filter.mpr ⟨zo,zy.symm⟩⟩)
+      have out := (inside y ys).2
+      change (O.filter (G.Adj y)).card = 12 - d y at out
+      split_ifs <;> omega
+    have capA := sum_mono A _ _ one
+    rw [sum_add_distrib,← sum_filter] at capA
+    simp only [sum_const,smul_eq_mul,Nat.mul_one,ac] at capA
+    have same : A.filter (fun y => d y = 10) = L.filter (G.Adj z) := by
+      ext u
+      simp [A,L,and_assoc,and_left_comm,and_comm]
+    rw [same] at capA
+    have reachA := card_biUnion_le (s := A) (t := row)
+    change (A.biUnion row).card ≤ ∑ y ∈ A, d y at reachA
+    have reachB := (card_biUnion_le (s := B) (t := row)).trans (sum_mono B _
+      (fun _ => 4) (fun y hy => (outside y (mem_filter.mp hy).1).1.le))
+    simp only [sum_const,smul_eq_mul] at reachB
+    have all := card_le_card cover
+    have first := card_union_le A (A.biUnion row)
+    have both := card_union_le (A ∪ A.biUnion row) (B.biUnion row)
+    change 6 + _ ≤ 4*B.card
+    omega
+  refine ⟨fun z hz => ⟨bound z hz,by change 2 ≤ (O.filter (G.Adj z)).card; have h := bound z hz; omega⟩,?_⟩
+  have exactTwo (y) (hy : y ∈ L) : (O.filter (G.Adj y)).card = 2 := by
+    obtain ⟨ys,dy⟩ := mem_filter.mp hy
+    have h := (inside y ys).2
+    change (O.filter (G.Adj y)).card = 12 - d y at h
+    omega
+  have total := Finset.sum_congr (s₁ := L) rfl exactTwo
+  rw [cross_count] at total
+  simp only [sum_const,smul_eq_mul,lc] at total
+  by_contra! small
+  have low (z) (hz : z ∈ O) : (L.filter (G.Adj z)).card ≤ 2 := by
+    have h := bound z hz
+    have k := small z hz
+    change (O.filter (G.Adj z)).card < 3 at k
+    omega
+  have limit := sum_mono O _ _ low
+  simp only [sum_const,smul_eq_mul,oc] at limit
+  omega
+
 theorem support_outsider_contacts (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
     (bad : 61 ≤ cliqueTransversalNumber G + 12)
