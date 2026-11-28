@@ -390,14 +390,14 @@ private theorem sum_mono {α : Type*} (A : Finset α) (f g : α → ℕ) (h : �
 
 private theorem deficit_budget (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
-    (S I : Finset (Fin 61)) (size : S.card = 55) (isub : I ⊆ S)
+    (S I : Finset (Fin 61)) (isub : I ⊆ S)
     (ind : G.IsIndepSet (I : Set (Fin 61))) (ic : I.card = 7)
     (cap : ∀ J ⊆ S, G.IsIndepSet (J : Set (Fin 61)) → J.card ≤ 7) :
-    (∑ w ∈ I, (12 - (S.filter (G.Adj w)).card)) ≤ 2 := by
+    (∑ w ∈ I, (12 - (S.filter (G.Adj w)).card)) + 2*S.card ≤ 112 := by
   classical
   let f := fun w => (S.filter (G.Adj w)).card
   have lo := incidence_floor G h4 S I ind isub ic cap
-  rw [card_sdiff_of_subset isub,size,ic] at lo
+  rw [card_sdiff_of_subset isub,ic] at lo
   have more := sum_mono I _ f (fun w _ => card_le_card (show
     (S \ I).filter (G.Adj w) ⊆ S.filter (G.Adj w) from fun a ha =>
       mem_filter.mpr ⟨(mem_sdiff.mp (mem_filter.mp ha).1).1,(mem_filter.mp ha).2⟩))
@@ -407,27 +407,35 @@ private theorem deficit_budget (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
   have total := Finset.sum_congr (s₁ := I) rfl (fun w _ => eqn w)
   rw [sum_add_distrib] at total
   simp only [sum_const,smul_eq_mul,ic] at total
-  change (∑ w ∈ I, (12-f w)) ≤ 2
+  change (∑ w ∈ I, (12-f w)) + 2*S.card ≤ 112
+  have enough := card_le_card isub
   omega
 
-private theorem few_deficient (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+/-- In a support of size 54 or 55, an independent triple has the same
+deficit budget as a maximum independent seven-set. A triple exceeding
+the budget has small enough closed neighborhoods to extend to seven. -/
+theorem triple_deficit_budget (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
-    (S : Finset (Fin 61)) (size : S.card = 55)
-    (cap : ∀ J ⊆ S, G.IsIndepSet (J : Set (Fin 61)) → J.card ≤ 7) :
-    (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ≤ 8 := by
+    (S T : Finset (Fin 61)) (size : 54 ≤ S.card) (ts : T ⊆ S)
+    (cap : ∀ J ⊆ S, G.IsIndepSet (J : Set (Fin 61)) → J.card ≤ 7)
+    (ti : G.IsIndepSet (T : Set (Fin 61))) (tc : T.card = 3)
+    (upper : S.card ≤ 55) :
+    (∑ w ∈ T, (12 - (S.filter (G.Adj w)).card)) + 2*S.card ≤ 112 := by
   classical
-  by_contra! many
-  obtain ⟨T, low, ti, tc⟩ := Erdos151TripleExtension.indep_three_of_K4_free G h4 _ many
+  by_contra! excess
   let closed := fun w => insert w (S.filter (G.Adj w))
   let A := S \ T.biUnion closed
-  have maxCl (w) (hw : w ∈ T) : (closed w).card ≤ 12 := by
-    have lt := (mem_filter.mp (low hw)).2
-    have nele : w ∉ S.filter (G.Adj w) := fun h => G.irrefl (mem_filter.mp h).2
+  have eqn (w) : (closed w).card + (12 - (S.filter (G.Adj w)).card) = 13 := by
+    have d := (card_le_card (show S.filter (G.Adj w) ⊆ univ.filter (G.Adj w) from
+      fun a ha => mem_filter.mpr ⟨mem_univ _,(mem_filter.mp ha).2⟩)).trans (deg w)
+    have ne : w ∉ S.filter (G.Adj w) := fun h => G.irrefl (mem_filter.mp h).2
     dsimp only [closed]
-    rw [card_insert_of_notMem nele]
+    rw [card_insert_of_notMem ne]
     omega
-  have bound := (card_biUnion_le (s := T) (t := closed)).trans (sum_mono T _ _ maxCl)
-  simp only [sum_const,smul_eq_mul,tc] at bound
+  have total := Finset.sum_congr (s₁ := T) rfl (fun w _ => eqn w)
+  rw [sum_add_distrib] at total
+  simp only [sum_const,smul_eq_mul,tc] at total
+  have bound := card_biUnion_le (s := T) (t := closed)
   have rem := card_sdiff_add_card_inter S (T.biUnion closed)
   have cut := card_le_card (inter_subset_right (s₁ := S) (s₂ := T.biUnion closed))
   obtain ⟨J, js, ji, jc⟩ := Erdos151TripleExtension.indep_four_of_K4_free G h4 A (by dsimp [A]; omega)
@@ -443,13 +451,43 @@ private theorem few_deficient (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     · exact cross yj xt e
     · exact cross xj yt e.symm
     · exact ji xj yj ne e
-  have budget := deficit_budget G h4 deg S (T ∪ J) size
-    (union_subset (low.trans (filter_subset _ _)) (js.trans sdiff_subset)) ui
+  have budget := deficit_budget G h4 deg S (T ∪ J)
+    (union_subset ts (js.trans sdiff_subset)) ui
     (by rw [card_union_of_disjoint dis,tc,jc]) cap
+  rw [sum_union dis] at budget
+  omega
+
+/-- At size 54 at most eight vertices can have internal degree at most ten. -/
+theorem few_degree_at_most_ten (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (S : Finset (Fin 61)) (size : S.card = 54)
+    (cap : ∀ J ⊆ S, G.IsIndepSet (J : Set (Fin 61)) → J.card ≤ 7) :
+    (S.filter (fun w => (S.filter (G.Adj w)).card ≤ 10)).card ≤ 8 := by
+  classical
+  by_contra! many
+  obtain ⟨T, low, ti, tc⟩ := Erdos151TripleExtension.indep_three_of_K4_free G h4 _ many
+  have budget := triple_deficit_budget G h4 deg S T (by omega) (low.trans (filter_subset _ _))
+    cap ti tc (by omega)
+  have lower := sum_mono T (fun _ => 2) (fun w => 12-(S.filter (G.Adj w)).card) (fun w hw => by
+    have lt := (mem_filter.mp (low hw)).2
+    omega)
+  simp only [sum_const,smul_eq_mul,tc] at lower
+  omega
+
+
+private theorem few_deficient (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (S : Finset (Fin 61)) (size : S.card = 55)
+    (cap : ∀ J ⊆ S, G.IsIndepSet (J : Set (Fin 61)) → J.card ≤ 7) :
+    (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ≤ 8 := by
+  classical
+  by_contra! many
+  obtain ⟨T, low, ti, tc⟩ := Erdos151TripleExtension.indep_three_of_K4_free G h4 _ many
+  have budget := triple_deficit_budget G h4 deg S T (by omega) (low.trans (filter_subset _ _))
+    cap ti tc (by omega)
   have lower := sum_mono T (fun _ => 1) (fun w => 12-(S.filter (G.Adj w)).card) (fun w hw => by
     have lt := (mem_filter.mp (low hw)).2
     omega)
-  rw [sum_union dis] at budget
   simp only [sum_const,smul_eq_mul,tc] at lower
   omega
 
@@ -502,7 +540,7 @@ theorem core_size_at_most_54 (G C : SimpleGraph (Fin 61)) (sub : C ≤ G)
     by_cases h : w ∈ S <;> simp [O,h]
   have two (u) (hu : u ∈ S) : (O.filter (G.Adj u)).card ≤ 2 := by
     obtain ⟨I,isub,ui,ind,ic⟩ := seven_through G h4 deg S (by omega) cap hu
-    have budget := deficit_budget G h4 deg S I size isub ind ic cap
+    have budget := deficit_budget G h4 deg S I isub ind ic cap
     have split := I.add_sum_erase (fun w => 12-(S.filter (G.Adj w)).card) ui
     have p := partition u
     have d := deg u
