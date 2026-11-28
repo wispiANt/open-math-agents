@@ -223,7 +223,7 @@ private lemma indep_four_of_K3_free_on {V : Type*} (G : SimpleGraph V) (A : Fins
     · exact (mem_filter.mp (hJM hy)).2 hadj
     · exact (mem_filter.mp (hJM hx)).2 hadj.symm
     · exact hJi hx hy hxy hadj
-private lemma indep_three_of_K4_free {V : Type*} (G : SimpleGraph V) (hG : G.CliqueFree 4)
+lemma indep_three_of_K4_free {V : Type*} (G : SimpleGraph V) (hG : G.CliqueFree 4)
     (A : Finset V) (hA : 9 ≤ A.card) :
     ∃ I ⊆ A, G.IsIndepSet (I : Set V) ∧ I.card = 3 := by
   classical
@@ -274,7 +274,7 @@ private lemma indep_three_of_K4_free {V : Type*} (G : SimpleGraph V) (hG : G.Cli
     · exact (mem_filter.mp (hJM hy)).2 hadj
     · exact (mem_filter.mp (hJM hx)).2 hadj.symm
     · exact hJi hx hy hxy hadj
-private lemma indep_four_of_K4_free {V : Type*} (G : SimpleGraph V) (hG : G.CliqueFree 4)
+lemma indep_four_of_K4_free {V : Type*} (G : SimpleGraph V) (hG : G.CliqueFree 4)
     (A : Finset V) (hA : 18 ≤ A.card) :
     ∃ I ⊆ A, G.IsIndepSet (I : Set V) ∧ I.card = 4 := by
   classical

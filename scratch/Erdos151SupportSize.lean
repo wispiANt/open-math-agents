@@ -207,7 +207,7 @@ theorem large_core_twelves (G C : SimpleGraph (Fin 61)) (sub : C ≤ G)
 
 private theorem seven_through (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
     (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
-    (S : Finset (Fin 61)) (size : S.card = 56)
+    (S : Finset (Fin 61)) (size : 54 ≤ S.card)
     (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7)
     {v} (hv : v ∈ S) :
     ∃ I ⊆ S, v ∈ I ∧ G.IsIndepSet (I : Set (Fin 61)) ∧ I.card = 7 := by
@@ -246,13 +246,11 @@ private theorem seven_through (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
   change (S \ closed).card ≤ 8*J.card at jc
   omega
 
-private theorem saturated_vertex (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
-    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
-    (S : Finset (Fin 61)) (size : S.card = 56)
-    (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7)
-    {v} (hv : v ∈ S) : (univ.filter (G.Adj v)).card = 12 ∧ univ.filter (G.Adj v) ⊆ S := by
+private theorem incidence_floor (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (S I : Finset (Fin 61)) (ind : G.IsIndepSet (I : Set (Fin 61))) (isub : I ⊆ S)
+    (ic : I.card = 7) (cap : ∀ J ⊆ S, G.IsIndepSet (J : Set (Fin 61)) → J.card ≤ 7) :
+    2*(S \ I).card ≤ (∑ w ∈ I, ((S \ I).filter (G.Adj w)).card) + 2*7 := by
   classical
-  obtain ⟨I,isub,vi,ind,ic⟩ := seven_through G h4 deg S size cap hv
   let R := S \ I
   have maximum : MaximumIndependent G.Adj (fun u => u ∈ S) I.toList := by
     refine ⟨I.nodup_toList,fun u hu => isub (mem_toList.mp hu),
@@ -283,6 +281,19 @@ private theorem saturated_vertex (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4
     simp only [incidences,neighbors_on_list]
     rw [← List.sum_toFinset _ I.nodup_toList,I.toList_toFinset]
   rw [eqn] at low
+  exact low
+
+private theorem saturated_vertex (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (S : Finset (Fin 61)) (size : S.card = 56)
+    (cap : ∀ I ⊆ S, G.IsIndepSet (I : Set (Fin 61)) → I.card ≤ 7)
+    {v} (hv : v ∈ S) : (univ.filter (G.Adj v)).card = 12 ∧ univ.filter (G.Adj v) ⊆ S := by
+  classical
+  obtain ⟨I,isub,vi,ind,ic⟩ := seven_through G h4 deg S (by omega) cap hv
+  let R := S \ I
+  let row := fun w => (R.filter (G.Adj w)).card
+  have low := incidence_floor G h4 S I ind isub ic cap
+  change 2*R.card ≤ (∑ w ∈ I, row w) + 2*7 at low
   have rc : R.card = 49 := by change (S \ I).card = 49; rw [card_sdiff_of_subset isub,size,ic]
   have inc (w) : R.filter (G.Adj w) ⊆ univ.filter (G.Adj w) :=
     fun a ha => mem_filter.mpr ⟨mem_univ _,(mem_filter.mp ha).2⟩
@@ -303,6 +314,36 @@ private theorem saturated_vertex (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4
   have full : row v = (univ.filter (G.Adj v)).card := by omega
   have eqSet := Finset.eq_of_subset_of_card_le incl full.ge
   exact ⟨by omega, eqSet ▸ (filter_subset _ R).trans (sdiff_subset (s := S) (t := I))⟩
+
+private theorem detached_neighborhood (G : SimpleGraph (Fin 61))
+    (bad : 61 ≤ cliqueTransversalNumber G + 12) {x z : Fin 61}
+    (N : Finset (Fin 61)) (neighbors : ∀ y ∈ N, G.Adj x y) (nc : N.card = 12)
+    (zN : z ∉ N) (detached : ∀ {y}, y ∈ N → G.Adj y z → False) : False := by
+  classical
+  let F := insert z N
+  have cover : G.IsCliqueTransversal Fᶜ := by
+    intro K hK
+    by_contra! miss
+    have inside {u} (hu : u ∈ K) : u ∈ F := by simpa using miss u hu
+    have notZ : z ∉ K := by
+      intro zk
+      obtain ⟨a,b,ak,bk,ab⟩ := one_lt_card_iff.mp hK.2
+      have other : ∃ y ∈ K, y ≠ z := by
+        by_cases az : a = z
+        · exact ⟨b,bk,az ▸ ab.symm⟩
+        · exact ⟨a,ak,az⟩
+      obtain ⟨y,yk,yz⟩ := other
+      exact detached ((mem_insert.mp (inside yk)).resolve_left yz) (hK.1.1 yk zk yz)
+    have inN {u} (hu : u ∈ K) : u ∈ N :=
+      (mem_insert.mp (inside hu)).resolve_left (fun uz => notZ (uz ▸ hu))
+    have bigger : G.IsClique (↑(insert x K) : Set (Fin 61)) :=
+      by simpa only [Finset.coe_insert] using hK.1.1.insert (fun u hu _ => neighbors u (inN hu))
+    have xk := hK.1.2 bigger (subset_insert x K) (mem_insert_self x K)
+    exact G.irrefl (neighbors x (inN xk))
+  have bound : cliqueTransversalNumber G ≤ Fᶜ.card := csInf_le' ⟨_,cover,rfl⟩
+  have fc : F.card = 13 := by change (insert z N).card = 13; rw [card_insert_of_notMem zN,nc]
+  rw [card_compl,Fintype.card_fin,fc] at bound
+  omega
 
 /-- Equality in the private-neighbor bound at 56 produces a closed
 12-regular part of the ambient graph. A vertex outside it extends any
@@ -335,29 +376,176 @@ theorem strict_core_size (G C : SimpleGraph (Fin 61)) (sub : C ≤ G)
   have zN : z ∉ N := fun h => zout (ns h)
   have detached {y} (hy : y ∈ N) (e : G.Adj y z) : False :=
     zout ((saturated_vertex G h4 deg S size cap (ns hy)).2 (mem_filter.mpr ⟨mem_univ _,e⟩))
-  let F := insert z N
-  have cover : G.IsCliqueTransversal Fᶜ := by
-    intro K hK
-    by_contra! miss
-    have inside {u} (hu : u ∈ K) : u ∈ F := by simpa using miss u hu
-    have notZ : z ∉ K := by
-      intro zk
-      obtain ⟨a,b,ak,bk,ab⟩ := one_lt_card_iff.mp hK.2
-      have other : ∃ y ∈ K, y ≠ z := by
-        by_cases az : a = z
-        · exact ⟨b,bk,az ▸ ab.symm⟩
-        · exact ⟨a,ak,az⟩
-      obtain ⟨y,yk,yz⟩ := other
-      exact detached ((mem_insert.mp (inside yk)).resolve_left yz) (hK.1.1 yk zk yz)
-    have inN {u} (hu : u ∈ K) : u ∈ N :=
-      (mem_insert.mp (inside hu)).resolve_left (fun uz => notZ (uz ▸ hu))
-    have bigger : G.IsClique (↑(insert x K) : Set (Fin 61)) :=
-      by simpa only [Finset.coe_insert] using hK.1.1.insert (fun u hu _ => (mem_filter.mp (inN hu)).2)
-    have xk := hK.1.2 bigger (subset_insert x K) (mem_insert_self x K)
-    exact G.irrefl (mem_filter.mp (inN xk)).2
-  have bound : cliqueTransversalNumber G ≤ Fᶜ.card := csInf_le' ⟨_,cover,rfl⟩
-  have fc : F.card = 13 := by change (insert z N).card = 13; rw [card_insert_of_notMem zN,nc]
-  rw [card_compl,Fintype.card_fin,fc] at bound
+  exact detached_neighborhood G bad N (fun _ hy => (mem_filter.mp hy).2) nc zN detached
+
+
+private theorem sum_mono {α : Type*} (A : Finset α) (f g : α → ℕ) (h : ∀ x ∈ A, f x ≤ g x) :
+    (∑ x ∈ A, f x) ≤ ∑ x ∈ A, g x := by
+  classical
+  induction A using Finset.induction_on with
+  | empty => simp
+  | @insert x A hx ih =>
+    rw [sum_insert hx,sum_insert hx]
+    exact Nat.add_le_add (h _ (mem_insert_self _ _)) (ih fun _ hy => h _ (mem_insert_of_mem hy))
+
+private theorem deficit_budget (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (S I : Finset (Fin 61)) (size : S.card = 55) (isub : I ⊆ S)
+    (ind : G.IsIndepSet (I : Set (Fin 61))) (ic : I.card = 7)
+    (cap : ∀ J ⊆ S, G.IsIndepSet (J : Set (Fin 61)) → J.card ≤ 7) :
+    (∑ w ∈ I, (12 - (S.filter (G.Adj w)).card)) ≤ 2 := by
+  classical
+  let f := fun w => (S.filter (G.Adj w)).card
+  have lo := incidence_floor G h4 S I ind isub ic cap
+  rw [card_sdiff_of_subset isub,size,ic] at lo
+  have more := sum_mono I _ f (fun w _ => card_le_card (show
+    (S \ I).filter (G.Adj w) ⊆ S.filter (G.Adj w) from fun a ha =>
+      mem_filter.mpr ⟨(mem_sdiff.mp (mem_filter.mp ha).1).1,(mem_filter.mp ha).2⟩))
+  have eqn (w) : 12 - f w + f w = 12 := Nat.sub_add_cancel ((card_le_card
+    (show S.filter (G.Adj w) ⊆ univ.filter (G.Adj w) from fun a ha =>
+      mem_filter.mpr ⟨mem_univ a,(mem_filter.mp ha).2⟩)).trans (deg w))
+  have total := Finset.sum_congr (s₁ := I) rfl (fun w _ => eqn w)
+  rw [sum_add_distrib] at total
+  simp only [sum_const,smul_eq_mul,ic] at total
+  change (∑ w ∈ I, (12-f w)) ≤ 2
   omega
+
+private theorem few_deficient (G : SimpleGraph (Fin 61)) (h4 : G.CliqueFree 4)
+    (deg : ∀ w, (univ.filter (G.Adj w)).card ≤ 12)
+    (S : Finset (Fin 61)) (size : S.card = 55)
+    (cap : ∀ J ⊆ S, G.IsIndepSet (J : Set (Fin 61)) → J.card ≤ 7) :
+    (S.filter (fun w => (S.filter (G.Adj w)).card < 12)).card ≤ 8 := by
+  classical
+  by_contra! many
+  obtain ⟨T, low, ti, tc⟩ := Erdos151TripleExtension.indep_three_of_K4_free G h4 _ many
+  let closed := fun w => insert w (S.filter (G.Adj w))
+  let A := S \ T.biUnion closed
+  have maxCl (w) (hw : w ∈ T) : (closed w).card ≤ 12 := by
+    have lt := (mem_filter.mp (low hw)).2
+    have nele : w ∉ S.filter (G.Adj w) := fun h => G.irrefl (mem_filter.mp h).2
+    dsimp only [closed]
+    rw [card_insert_of_notMem nele]
+    omega
+  have bound := (card_biUnion_le (s := T) (t := closed)).trans (sum_mono T _ _ maxCl)
+  simp only [sum_const,smul_eq_mul,tc] at bound
+  have rem := card_sdiff_add_card_inter S (T.biUnion closed)
+  have cut := card_le_card (inter_subset_right (s₁ := S) (s₂ := T.biUnion closed))
+  obtain ⟨J, js, ji, jc⟩ := Erdos151TripleExtension.indep_four_of_K4_free G h4 A (by dsimp [A]; omega)
+  have out {w u} (hw : w ∈ J) (hu : u ∈ T) : w ∉ closed u :=
+    fun h => (mem_sdiff.mp (js hw)).2 (mem_biUnion.mpr ⟨u,hu,h⟩)
+  have cross {w u} (hw : w ∈ J) (hu : u ∈ T) : ¬ G.Adj u w :=
+    fun e => out hw hu (mem_insert_of_mem (mem_filter.mpr ⟨(mem_sdiff.mp (js hw)).1,e⟩))
+  have dis : Disjoint T J := Finset.disjoint_left.mpr fun {_} ht hj => out hj ht (mem_insert_self _ _)
+  have ui : G.IsIndepSet ((T ∪ J : Finset _) : Set (Fin 61)) := by
+    intro x hx y hy ne e
+    rcases mem_union.mp hx with xt | xj <;> rcases mem_union.mp hy with yt | yj
+    · exact ti xt yt ne e
+    · exact cross yj xt e
+    · exact cross xj yt e.symm
+    · exact ji xj yj ne e
+  have budget := deficit_budget G h4 deg S (T ∪ J) size
+    (union_subset (low.trans (filter_subset _ _)) (js.trans sdiff_subset)) ui
+    (by rw [card_union_of_disjoint dis,tc,jc]) cap
+  have lower := sum_mono T (fun _ => 1) (fun w => 12-(S.filter (G.Adj w)).card) (fun w hw => by
+    have lt := (mem_filter.mp (low hw)).2
+    omega)
+  rw [sum_union dis] at budget
+  simp only [sum_const,smul_eq_mul,tc] at lower
+  omega
+
+
+private theorem cross_count (G : SimpleGraph (Fin 61)) (A B : Finset (Fin 61)) :
+    (∑ u ∈ A, (B.filter (G.Adj u)).card) = ∑ v ∈ B, (A.filter (G.Adj v)).card := by
+  classical
+  simp_rw [card_filter]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro v _
+  apply sum_congr rfl
+  intro u _
+  by_cases e : G.Adj u v
+  · simp [e,e.symm]
+  · simp [e,show ¬ G.Adj v u from fun h => e h.symm]
+
+/-- At size 55 the two missing incidences allow at most eight deficient
+vertices. The six outsiders cannot all meet every full neighborhood. -/
+theorem core_size_at_most_54 (G C : SimpleGraph (Fin 61)) (sub : C ≤ G)
+    (tri : ∀ u v, C.Adj u v → ∃ z, G.Adj u z ∧ G.Adj v z)
+    (h4 : G.CliqueFree 4) (bad : 61 ≤ cliqueTransversalNumber G + 12)
+    (deg : ∀ u, (univ.filter (G.Adj u)).card ≤ 12)
+    (minimum : ∀ v, 0 < C.degree v → 8 ≤ C.degree v) :
+    (univ.filter (fun v => 0 < C.degree v)).card ≤ 54 := by
+  classical
+  let S := univ.filter (fun v => 0 < C.degree v)
+  let A := S.filter (fun w => (S.filter (G.Adj w)).card < 12)
+  let O := Sᶜ
+  have upper : S.card ≤ 55 := strict_core_size G C sub tri h4 bad deg minimum
+  by_contra! high
+  change 54 < S.card at high
+  have size : S.card = 55 := by omega
+  have oc : O.card = 6 := by change Sᶜ.card = 6; rw [card_compl,Fintype.card_fin,size]
+  have cap (I : Finset (Fin 61)) (isub : I ⊆ S) (ind : G.IsIndepSet (I : Set (Fin 61))) :
+      I.card ≤ 7 := by
+    have w := Erdos151CoreBudget.eight_degree_bound G C sub tri h4 bad deg OMA.solution I ind
+      (fun v hv => by
+        rw [← C.neighborFinset_eq_filter,C.card_neighborFinset_eq_degree]
+        exact minimum v (mem_filter.mp (isub hv)).2)
+    omega
+  have ac : A.card ≤ 8 := few_deficient G h4 deg S size cap
+  have partition (u) : (S.filter (G.Adj u)).card + (O.filter (G.Adj u)).card =
+      (univ.filter (G.Adj u)).card := by
+    have dis : Disjoint (S.filter (G.Adj u)) (O.filter (G.Adj u)) :=
+      Finset.disjoint_left.mpr fun {_} hs ho => (mem_compl.mp (mem_filter.mp ho).1) (mem_filter.mp hs).1
+    rw [← card_union_of_disjoint dis]
+    congr 1
+    ext w
+    by_cases h : w ∈ S <;> simp [O,h]
+  have two (u) (hu : u ∈ S) : (O.filter (G.Adj u)).card ≤ 2 := by
+    obtain ⟨I,isub,ui,ind,ic⟩ := seven_through G h4 deg S (by omega) cap hu
+    have budget := deficit_budget G h4 deg S I size isub ind ic cap
+    have split := I.add_sum_erase (fun w => 12-(S.filter (G.Adj w)).card) ui
+    have p := partition u
+    have d := deg u
+    omega
+  have crossBound := sum_mono A _ (fun _ => 2) (fun u hu => two u (mem_filter.mp hu).1)
+  rw [cross_count] at crossBound
+  simp only [sum_const,smul_eq_mul] at crossBound
+  have someZ : ∃ z ∈ O, (A.filter (G.Adj z)).card ≤ 2 := by
+    by_contra! all
+    have big := sum_mono O (fun _ => 3) _ (fun u hu => all u hu)
+    simp only [sum_const,smul_eq_mul,oc] at big
+    omega
+  obtain ⟨z,zo,zc⟩ := someZ
+  have touches {u} (us : u ∈ S) (uz : G.Adj u z) : u ∈ A := by
+    have pos := Finset.card_pos.mpr ⟨z,mem_filter.mpr ⟨zo,uz⟩⟩
+    have p := partition u
+    have d := deg u
+    exact mem_filter.mpr ⟨us,by omega⟩
+  let contacts := A.filter (G.Adj z)
+  let seen := contacts.biUnion (fun y => S.filter (G.Adj y))
+  have reach := (card_biUnion_le (s := contacts) (t := fun y => S.filter (G.Adj y))).trans
+    (sum_mono contacts _ (fun _ => 11) (fun y hy => by
+      have lt := (mem_filter.mp (mem_filter.mp hy).1).2
+      omega))
+  change seen.card ≤ _ at reach
+  change contacts.card ≤ 2 at zc
+  simp only [sum_const,smul_eq_mul] at reach
+  have untouched : ∃ x ∈ S, x ∉ A ∪ seen := by
+    by_contra! covered
+    have cnt := card_le_card (show S ⊆ A ∪ seen from fun x hx => covered x hx)
+    have un := card_union_le A seen
+    omega
+  obtain ⟨x,xs,xout⟩ := untouched
+  have full : (S.filter (G.Adj x)).card = 12 := by
+    have ge : ¬ (S.filter (G.Adj x)).card < 12 := fun h => xout (mem_union_left _ (mem_filter.mpr ⟨xs,h⟩))
+    have p := partition x
+    have d := deg x
+    omega
+  apply detached_neighborhood G bad (S.filter (G.Adj x)) (fun _ hy => (mem_filter.mp hy).2)
+    full (fun hz => (mem_compl.mp zo) (mem_filter.mp hz).1)
+  intro y hy yz
+  obtain ⟨ys,xy⟩ := mem_filter.mp hy
+  have yc : y ∈ contacts := mem_filter.mpr ⟨touches ys yz,yz.symm⟩
+  exact xout (mem_union_right _ (mem_biUnion.mpr ⟨y,yc,mem_filter.mpr ⟨xs,xy.symm⟩⟩))
 
 end Erdos151SupportSize
