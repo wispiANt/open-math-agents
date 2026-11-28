@@ -4319,7 +4319,14 @@ private lemma wpa_analyticOnNhd_LFunctionResidueClassAux {q : ℕ} [NeZero q]
     unfold ArithmeticFunction.vonMangoldt.LFunctionResidueClassAux
     funext s
     simp only [Pi.mul_apply, Pi.sub_apply, Pi.neg_apply, Finset.sum_apply,
-      neg_div, mul_div_assoc]
+      neg_div, mul_div_assoc] <;> {
+      apply congrArg (_ * ·)
+      apply congrArg (_ - ·)
+      apply Finset.sum_congr
+      · ext χ
+        simp only [Finset.mem_compl, Finset.mem_singleton]
+      · intro χ _
+        rfl }
   rw [hEq]
   exact hcomb
 
