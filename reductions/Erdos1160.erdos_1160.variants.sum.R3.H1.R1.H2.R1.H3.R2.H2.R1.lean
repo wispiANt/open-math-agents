@@ -32,6 +32,11 @@ separating abelian from nonabelian Sylow subgroups. -/
 
 open CategoryTheory Erdos1160
 
+/- The original prescribed-Sylow target was proved by nathanrblum-lab in upstream
+PR #23269 using marked chief factors with E = 10. This file records an independent
+reduction. Its two residual estimates are no longer needed for that target.
+https://github.com/lefttosolve2/open-math-agents/pull/23269 -/
+
 namespace OMA.R_Erdos1160_erdos_1160_variants_sum_R3_H1_R1_H2_R1_H3_R2_H2_R1
 
 open Nat (card log) in
