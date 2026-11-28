@@ -1570,6 +1570,118 @@ theorem endpoint_painter_iff_common_predecessor {I : Type} [LinearOrder I]
       ⟨ab,gab⟩ ⟨ab.trans bc,gac⟩ ⟨bc,gbc⟩ e₁ e₂
     exact triangle_no_common G free gab gac gbc x ⟨xa.2,xb.2,xc.2⟩
 
+/-- The first n points of an infinite well-order form a finite initial segment. -/
+private theorem finite_initial_rows {I : Type} [LinearOrder I] [WellFoundedLT I] [Infinite I]
+    (n : ℕ) : ∃ S : Finset I, S.card = n ∧ ∀ x ∈ S, ∀ y ∉ S, x < y := by
+  classical
+  induction n with
+  | zero => exact ⟨∅,rfl,by simp⟩
+  | succ n ih =>
+    obtain ⟨S,card,initial⟩ := ih
+    have ex : {y : I | y ∉ S}.Nonempty := Infinite.exists_notMem_finset S
+    obtain ⟨z,hz,least⟩ := wellFounded_lt.has_min _ ex
+    change z ∉ S at hz
+    refine ⟨insert z S,by simp [hz,card],?_⟩
+    intro x hx y hy
+    simp only [Finset.mem_insert] at hx hy
+    rcases hx with rfl | mem
+    · exact lt_of_not_ge (fun le => least y (fun h => hy (Or.inr h)) (le.lt_of_ne (fun eq => hy (Or.inl eq))))
+    · exact initial x mem y (fun h => hy (Or.inr h))
+
+/-- Even complete knowledge of the overlap pattern of endpoint rows does not
+suffice above the continuum if the other vertices can be renamed while the
+endpoints stay fixed. Each of the three rows has just three members. -/
+theorem renamed_endpoint_defeat {I : Type} [LinearOrder I] [WellFoundedLT I] [Infinite I]
+    (large : ¬Nonempty (I ↪ (ℕ → Bool))) (paint : I → I → Set I → Set I → ℕ)
+    (rename : ∀ i j A B (σ : Equiv.Perm I), σ i = i → σ j = j →
+      paint i j (σ '' A) (σ '' B) = paint i j A B) :
+    ∃ (G : SimpleGraph I) (a b c : I), G.CliqueFree 4 ∧ a < b ∧ b < c ∧
+      G.Adj a b ∧ G.Adj a c ∧ G.Adj b c ∧
+      let row := fun j => {x | x < j ∧ G.Adj x j}
+      (∀ x y, x < y → G.Adj x y → y = a ∨ y = b ∨ y = c) ∧
+      paint a b (row a) (row b) = paint a c (row a) (row c) ∧
+      paint a b (row a) (row b) = paint b c (row b) (row c) ∧
+      ∃ p q r s, p < q ∧ q < r ∧ r < s ∧ s < a ∧
+        row a = {p,q,r} ∧ row b = {p,a,s} ∧ row c = {q,a,b} := by
+  classical
+  obtain ⟨S,card,initial⟩ := finite_initial_rows (I := I) 4
+  let k := S.orderEmbOfFin card
+  let p := k 0
+  let q := k 1
+  let r := k 2
+  let s := k 3
+  have pq : p < q := k.strictMono (by decide : (0 : Fin 4) < 1)
+  have qr : q < r := k.strictMono (by decide : (1 : Fin 4) < 2)
+  have rs : r < s := k.strictMono (by decide : (2 : Fin 4) < 3)
+  let A : Set I := {p,q,r}
+  let ref (i : I) : Set I := {p,i,s}
+  let f (i j : I) := paint i j A (ref i)
+  let : Encodable S := Encodable.ofCountable S
+  let pair (i j : I) := if h : i ∈ S then 2*Encodable.encode (⟨i,h⟩ : S)+1 else 2*f i j
+  have mono : ∃ a b c, a < b ∧ b < c ∧ pair a b = pair a c ∧ pair a b = pair b c := by
+    by_contra! safe
+    exact large (pair_colouring_iff_binary_code.mp ⟨pair,safe⟩)
+  obtain ⟨a,b,c,ab,bc,e₁,e₂⟩ := mono
+  have out : a ∉ S := by
+    intro ha
+    by_cases hb : b ∈ S
+    · simp only [pair,dif_pos ha,dif_pos hb] at e₂
+      have eq : Encodable.encode (⟨a,ha⟩ : S) = Encodable.encode (⟨b,hb⟩ : S) := by omega
+      exact ab.ne (congrArg Subtype.val (Encodable.encode_injective eq))
+    · simp only [pair,dif_pos ha,dif_neg hb] at e₂
+      omega
+  have outB : b ∉ S := fun h => ab.asymm (initial b h a out)
+  have sa : s < a := initial s (S.orderEmbOfFin_mem card 3) a out
+  simp only [pair,dif_neg out,dif_neg outB] at e₁ e₂
+  have flat₁ : f a b = f a c := by omega
+  have flat₂ : f a b = f b c := by omega
+  let B := ref a
+  let C : Set I := {q,a,b}
+  have ha : A ⊆ Set.Iio a := by simp [A]; grind
+  have hb : B ⊆ Set.Iio b := by simp [B,ref]; grind
+  have hc : C ⊆ Set.Iio c := by simp [C]; grind
+  have none : ¬ ∃ x, x ∈ A ∧ x ∈ B ∧ x ∈ C := by
+    simp only [A,B,ref,C,Set.mem_insert_iff,Set.mem_singleton_iff]
+    grind
+  have tab : a ∈ B := by simp [B,ref]
+  have tac : a ∈ C := by simp [C]
+  have tbc : b ∈ C := by simp [C]
+  obtain ⟨G,free,_,ra,rb,rc,only⟩ := (three_row_realization a b c ab bc A B C ha hb hc tab tac tbc).mp none
+  let σ := (Equiv.swap p q).trans (Equiv.swap s b)
+  let τ := (((Equiv.swap p a).trans (Equiv.swap q p)).trans (Equiv.swap r s)).trans (Equiv.swap r q)
+  have moveσ : σ p = q ∧ σ q = p ∧ σ r = r ∧ σ s = b ∧ σ a = a ∧ σ c = c := by
+    clear * - pq qr rs sa ab bc
+    simp (disch := grind only) only [σ,Equiv.trans_apply,Equiv.swap_apply_def,if_pos,if_neg,and_self]
+  have moveτ : τ p = a ∧ τ q = p ∧ τ r = s ∧ τ s = q ∧ τ b = b ∧ τ c = c := by
+    clear * - pq qr rs sa ab bc
+    simp (disch := grind only) only [τ,Equiv.trans_apply,Equiv.swap_apply_def,if_pos,if_neg,and_self]
+  obtain ⟨sp,sq,sr,ss,sa',sc⟩ := moveσ
+  obtain ⟨tp,tq,tr,ts,tb,tc⟩ := moveτ
+  have ac : paint a c A C = f a c := by
+    have h := rename a c A (ref a) σ sa' sc
+    have fixA : σ '' A = A := by
+      simp only [A,Set.image_insert_eq,Set.image_singleton,sp,sq,sr]
+      ext x; simp only [Set.mem_insert_iff,Set.mem_singleton_iff]; tauto
+    have toC : σ '' ref a = C := by simp only [ref,C,Set.image_insert_eq,Set.image_singleton,sp,sa',ss]
+    rwa [fixA,toC] at h
+  have last : paint b c B C = f b c := by
+    have h := rename b c A (ref b) τ tb tc
+    have toB : τ '' A = B := by
+      simp only [A,B,ref,Set.image_insert_eq,Set.image_singleton,tp,tq,tr]
+      ext x; simp only [Set.mem_insert_iff,Set.mem_singleton_iff]; tauto
+    have toC : τ '' ref b = C := by
+      simp only [ref,C,Set.image_insert_eq,Set.image_singleton,tp,tb,ts]
+      ext x; simp only [Set.mem_insert_iff,Set.mem_singleton_iff]; tauto
+    rwa [toB,toC] at h
+  refine ⟨G,a,b,c,free,ab,bc,?_,?_,?_,only,?_,?_,?_⟩
+  · rw [←rb] at tab; exact tab.2
+  · rw [←rc] at tac; exact tac.2
+  · rw [←rc] at tbc; exact tbc.2
+  · dsimp only; rw [ra,rb,rc]; exact flat₁.trans ac.symm
+  · dsimp only; rw [ra,rb,rc]; exact flat₂.trans last.symm
+
+  · exact ⟨p,q,r,s,pq,qr,rs,sa,ra,rb,rc⟩
+
 /-- In every ordering of a fixed Ramsey witness by a well-order, some earlier
 neighbourhood splits into continuum many uncountably chromatic pieces. The
 pieces are automatically triangle-free if the witness is four-clique-free. -/
